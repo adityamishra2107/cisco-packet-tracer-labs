@@ -1,235 +1,113 @@
-# Cisco Packet Tracer Labs — Ready Config Pack
-**Aditya Mishra** | Apni `.pkt` file khud banane ke liye ready commands
+# Lab Configurations — Aditya Mishra
 
-> Har lab mein pehle topology banao, phir commands copy-paste karo, ping se verify karo, phir File > Save As karke `.pkt` save karo.
+Key configuration for each lab in this repository. Full topology is in the .pkt file and screenshot of the same name.
 
----
-
-## Lab 1: VLAN Configuration
-**Topology:** 1 Switch, 4 PC (PC1-PC2 VLAN 10, PC3-PC4 VLAN 20)
-**IP:** PC1 192.168.10.11, PC2 192.168.10.12, PC3 192.168.20.11, PC4 192.168.20.12 (mask 255.255.255.0)
-
-Switch par:
+## 1. Normal NAT Lab
+File: `01-normal-nat-lab.pkt`
+Private LAN IPs are translated to a public IP so LAN devices can reach the internet (permit any source).
 ```
-enable
-configure terminal
+access-list 1 permit any
+ip nat inside source list 1 interface GigabitEthernet0/1 overload
+interface GigabitEthernet0/0
+ ip nat inside
+interface GigabitEthernet0/1
+ ip nat outside
+```
+
+## 2. NAT with ACL (Permit Specific IP)
+File: `02-nat-acl-permit-specific-ip.pkt`
+Only the specific permitted IP/network is allowed for NAT; other traffic is not translated.
+```
+access-list 1 permit host 192.168.1.10
+ip nat inside source list 1 interface GigabitEthernet0/1 overload
+```
+
+## 3. Double NAT Lab
+File: `03-double-nat-lab.pkt`
+NAT is performed two times: first at the LAN router, then again at the next router towards the ISP.
+
+## 4. Dual ISP Failover Lab
+File: `04-dual-isp-failover-lab.pkt`
+Two routers work as two ISPs. If the primary ISP goes down, internet is accessed from the secondary router by changing the default gateway/default route.
+```
+ip route 0.0.0.0 0.0.0.0 <primary-isp-next-hop>
+ip route 0.0.0.0 0.0.0.0 <secondary-isp-next-hop> 10
+```
+
+## 5. Router-on-a-Stick (Inter-VLAN Routing)
+File: `05-router-on-a-stick-inter-vlan.pkt`
+One router interface with sub-interfaces routes between VLANs. DHCP pools give automatic IP per VLAN.
+```
+ip dhcp excluded-address 192.168.10.1 192.168.10.10
+ip dhcp excluded-address 192.168.20.1 192.168.20.10
+ip dhcp pool VLAN10_POOL
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 8.8.8.8
+ip dhcp pool VLAN20_POOL
+ network 192.168.20.0 255.255.255.0
+ default-router 192.168.20.1
+ dns-server 8.8.8.8
+interface GigabitEthernet0/0
+ no ip address
+ no shutdown
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+interface GigabitEthernet0/0.20
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0
+```
+
+## 6. Switch Configuration Lab
+File: `06-switch-configuration-lab.pkt`
+Basic switch configuration with router and PCs: VLAN creation, access ports, trunk port.
+```
 vlan 10
-name SALES
-exit
+ name SALES
 vlan 20
-name IT
-exit
-interface range fa0/1-2
-switchport mode access
-switchport access vlan 10
-exit
-interface range fa0/3-4
-switchport mode access
-switchport access vlan 20
-end
-show vlan brief
+ name IT
+interface FastEthernet0/1
+ switchport mode access
+ switchport access vlan 10
+interface GigabitEthernet0/1
+ switchport mode trunk
 ```
-**Verify:** PC1 se PC2 ping hoga, PC1 se PC3 nahi (alag VLAN = alag broadcast domain).
 
-## Lab 2: Inter-VLAN Routing (Router on a Stick)
-**Topology:** PC1 (VLAN 10) — Switch — Router, PC2 (VLAN 20) — Switch
-**IP:** PC1 192.168.10.10/24 gateway 192.168.10.1 | PC2 192.168.20.10/24 gateway 192.168.20.1
-
-Switch:
+## 7-8. Multi-Router Switch Networks
+Files: `07-multi-router-switch-network-2.pkt`, `08-multi-router-switch-network-3.pkt`
+End-to-end connectivity between multiple routers and switches using static and default routes.
 ```
-enable
-configure terminal
-vlan 10
-name SALES
-exit
-vlan 20
-name IT
-exit
-interface fa0/1
-switchport mode access
-switchport access vlan 10
-exit
-interface fa0/2
-switchport mode access
-switchport access vlan 20
-exit
-interface fa0/3
-switchport mode trunk
-switchport trunk allowed vlan 10,20
-end
-show interfaces trunk
-```
-Router (fa0/3 se connected port, maan lo gi0/0):
-```
-enable
-configure terminal
-interface gi0/0
-no shutdown
-exit
-interface gi0/0.10
-encapsulation dot1Q 10
-ip address 192.168.10.1 255.255.255.0
-exit
-interface gi0/0.20
-encapsulation dot1Q 20
-ip address 192.168.20.1 255.255.255.0
-end
-show ip interface brief
-```
-**Verify:** PC1 se PC2 ping successful.
-
-## Lab 3: End-to-End Communication
-**Topology:** PC1 — Switch — Router — Switch — PC2
-**IP:** PC1 192.168.1.10/24 gw 192.168.1.1 | PC2 192.168.2.10/24 gw 192.168.2.1
-Router ke dono interface:
-```
-enable
-configure terminal
-interface gi0/0
-ip address 192.168.1.1 255.255.255.0
-no shutdown
-exit
-interface gi0/1
-ip address 192.168.2.1 255.255.255.0
-no shutdown
-end
+ip route <destination-network> <mask> <next-hop>
+ip route 0.0.0.0 0.0.0.0 <next-hop>
 show ip route
 ```
-**Verify:** PC1 se PC2 ping. Concept: alag network mein packet router/gateway se jata hai.
 
-## Lab 4: Multilayer Switch (Inter-VLAN with SVI)
-**Topology:** PC1, PC2 — Multilayer Switch (3560)
-**IP:** PC1 192.168.10.10/24 gw 192.168.10.1 | PC2 192.168.20.10/24 gw 192.168.20.1
+## 9-12. Multilayer Switch Labs
+Files: `09-multilayer-switch-network.pkt`, `10-multilayer-switch-lab-1-1.pkt`, `11-multilayer-switch-lab-2-1.pkt`, `12-multilayer-switch-lab-3-1.pkt`
+L2 switch used as L3: SVI per VLAN with IP routing enabled, connecting different networks with VLANs, end-to-end connectivity without trunk where required.
 ```
-enable
-configure terminal
 ip routing
 vlan 10
-name SALES
-exit
 vlan 20
-name IT
-exit
-interface fa0/1
-switchport mode access
-switchport access vlan 10
-exit
-interface fa0/2
-switchport mode access
-switchport access vlan 20
-exit
-interface vlan 10
-ip address 192.168.10.1 255.255.255.0
-no shutdown
-exit
-interface vlan 20
-ip address 192.168.20.1 255.255.255.0
-no shutdown
-end
+interface Vlan10
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface Vlan20
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+```
+
+## 13. ISP Routing Lab
+File: `13-isp-routing-lab.pkt`
+LAN networks reach the ISP router through intermediate routers using static/default routes and NAT at the edge.
+
+## Verification Commands
+```
 show ip route
-```
-**Verify:** PC1 se PC2 ping — bina router ke, multilayer switch khud routing karta hai.
-
-## Lab 5: Automatic IP (DHCP)
-**Topology:** PC(s) — Switch — Router (DHCP server)
-Router gi0/0 = 192.168.1.1/24
-```
-enable
-configure terminal
-interface gi0/0
-ip address 192.168.1.1 255.255.255.0
-no shutdown
-exit
-ip dhcp pool LAN-POOL
-network 192.168.1.0 255.255.255.0
-default-router 192.168.1.1
-dns-server 8.8.8.8
-exit
-ip dhcp excluded-address 192.168.1.1 192.168.1.10
-end
-show ip dhcp binding
-```
-PC par: Desktop > IP Configuration > **DHCP** select karo.
-**Verify:** PC ko automatic IP milega (192.168.1.11 se shuru).
-
-## Lab 6: Static Routing
-**Topology:** PC1 — R1 — R2 — PC2
-**IP:** PC1 192.168.1.10 gw 192.168.1.1 | R1-R2 link 10.0.0.0/30 (R1 .1, R2 .2) | PC2 192.168.2.10 gw 192.168.2.1
-R1:
-```
-enable
-configure terminal
-interface gi0/0
-ip address 192.168.1.1 255.255.255.0
-no shutdown
-exit
-interface gi0/1
-ip address 10.0.0.1 255.255.255.252
-no shutdown
-exit
-ip route 192.168.2.0 255.255.255.0 10.0.0.2
-end
-```
-R2:
-```
-enable
-configure terminal
-interface gi0/0
-ip address 192.168.2.1 255.255.255.0
-no shutdown
-exit
-interface gi0/1
-ip address 10.0.0.2 255.255.255.252
-no shutdown
-exit
-ip route 192.168.1.0 255.255.255.0 10.0.0.1
-end
-show ip route
-```
-**Verify:** PC1 se PC2 ping.
-
-## Lab 7: NAT (PAT / Overload)
-**Topology:** PC1 — Router — Server/PC2 (outside)
-**IP:** Inside PC1 192.168.1.10/24 gw 192.168.1.1 | Router outside gi0/1 203.0.113.1/24
-```
-enable
-configure terminal
-interface gi0/0
-ip address 192.168.1.1 255.255.255.0
-ip nat inside
-no shutdown
-exit
-interface gi0/1
-ip address 203.0.113.1 255.255.255.0
-ip nat outside
-no shutdown
-exit
-access-list 1 permit 192.168.1.0 0.0.0.255
-ip nat inside source list 1 interface gi0/1 overload
-end
 show ip nat translations
+show vlan brief
+show interfaces trunk
+show ip dhcp binding
+ping <destination-ip>
 ```
-**Verify:** PC1 se bahar ping ke baad translation table mein entry dikhegi.
-
-## Lab 8: ACL (Traffic Filtering)
-**Topology:** PC1, PC2 — Router — Server
-**Goal:** PC1 ko server access mile, PC2 block ho.
-```
-enable
-configure terminal
-access-list 100 permit ip host 192.168.1.10 host 192.168.2.10
-access-list 100 deny ip host 192.168.1.11 host 192.168.2.10
-access-list 100 permit ip any any
-interface gi0/0
-ip access-group 100 in
-end
-show access-lists
-```
-**Verify:** PC1 ping karega, PC2 ka ping fail hoga.
-
----
-
-## Upload checklist
-1. Har lab ki `.pkt` apne naam se save karo: `01-vlan-lab.pkt`, `02-inter-vlan-lab.pkt` ...
-2. Topology screenshot lo (ping output ke saath)
-3. Files Mithu ko bhej do — repo + README + upload Mithu kar dega
